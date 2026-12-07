@@ -4,7 +4,7 @@ import codec from './webRTCStats/codec.json';
 import noCodec from './webRTCStats/noCodec.json';
 import parseCandidatePair from './webRTCStats/parseCandidatePair.json';
 import { WebRTCStats, OnStats } from '../src/';
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 
 const getLocalStats = (data: any) => {
     return new Promise<RTCStatsReport>((r) => {
@@ -60,23 +60,27 @@ describe('webRTCStats', () => {
     test('start / stop', async () => {
         const expectedCalls = 2;
         const interval = 50;
-        // @ts-ignore
-        jest.setTimeout((expectedCalls + 2) * interval);
 
         const collection = new WebRTCStats({
             getStatsInterval: interval,
             getStats: () => getLocalStats(first),
         });
 
-        // @ts-ignore
-        const onStatsEvent = jest.fn((_) => {});
+        const onStatsEvent = jest.fn();
         collection.on('stats', onStatsEvent);
 
-        collection.start();
-        await new Promise((r) => setTimeout(r, expectedCalls * interval + 50));
-        collection.stop();
+        jest.useFakeTimers();
+        try {
+            collection.start();
+            await jest.advanceTimersByTimeAsync(expectedCalls * interval);
+            expect(onStatsEvent).toHaveBeenCalledTimes(expectedCalls);
 
-        expect(onStatsEvent).toHaveBeenCalledTimes(expectedCalls);
+            collection.stop();
+            await jest.advanceTimersByTimeAsync(interval);
+            expect(onStatsEvent).toHaveBeenCalledTimes(expectedCalls);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('getStatsInterval', async () => {
