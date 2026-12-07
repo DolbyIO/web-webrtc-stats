@@ -1,0 +1,98 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - '**'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build-package:
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        name: Checkout 🛎️
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - &setup-node
+        name: Setup Node.js 🔧
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+
+      - &install
+        name: Install the dependencies 🧱
+        run: npm ci
+
+      - name: Test the package 🔧
+        run: npm test
+
+      - name: Build the package 🔨
+        run: |
+          npm run build
+          npm pack
+
+      - name: Upload artifact 🗄️
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ./*.tgz
+          retention-days: 7
+
+  build-documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-node
+      - *install
+
+      - name: Build the documentation 🔨
+        run: npm run docs
+
+      - name: Upload artifact ⬆️
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  deploy-documentation:
+    if: github.event_name == 'release'
+    needs: [build-package, build-documentation]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages 🚀
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  publish-package:
+    if: github.event_name == 'release'
+    needs: [build-package, build-documentation]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for OIDC
+    steps:
+      - name: Setup Node.js 🔧
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Download artifact 🗄️
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+
+      - name: Deploy to NPMJS 🚀
+        run: npm publish ./*.tgz
